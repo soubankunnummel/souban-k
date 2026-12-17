@@ -7,6 +7,7 @@ import {
   logoutFromStudio,
   savePortfolioState,
 } from "@/lib/portfolio-actions";
+import VisitsManager from "@/components/studio/VisitsManager";
 import type {
   PortfolioStateData,
   ProjectRecord,
@@ -27,6 +28,7 @@ const tabs = [
   { id: "experience", label: "Experience" },
   { id: "projects", label: "Projects" },
   { id: "skills", label: "Skills" },
+  { id: "visits", label: "Visits" },
 ] as const;
 
 type StudioTab = (typeof tabs)[number]["id"];
@@ -483,15 +485,17 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
                   + Add Project
                 </button>
               )}
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                aria-label="Save all Studio changes"
-                aria-busy={saving}
-                className="rounded-full bg-accent px-6 py-2.5 text-xs font-semibold uppercase tracking-widest text-ink disabled:opacity-50"
-              >
-                {saving ? "Saving..." : "Save changes"}
-              </button>
+              {activeTab !== "visits" && (
+                <button
+                  onClick={handleSave}
+                  disabled={saving}
+                  aria-label="Save all Studio changes"
+                  aria-busy={saving}
+                  className="rounded-full bg-accent px-6 py-2.5 text-xs font-semibold uppercase tracking-widest text-ink disabled:opacity-50"
+                >
+                  {saving ? "Saving..." : "Save changes"}
+                </button>
+              )}
               <button
                 onClick={() => logoutFromStudio().then(() => setAuthed(false))}
                 className="rounded-full border border-line px-4 py-2.5 text-xs uppercase tracking-widest text-fg2"
@@ -1049,6 +1053,16 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
               ))}
             </div>
           </section>
+        </div>
+
+        <div
+          role="tabpanel"
+          id="studio-panel-visits"
+          aria-labelledby="studio-tab-visits"
+          tabIndex={0}
+          hidden={activeTab !== "visits"}
+        >
+          <VisitsManager />
         </div>
       </div>
     </main>

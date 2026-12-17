@@ -20,6 +20,7 @@ npm run build && npm start
 - Contact links: `NEXT_PUBLIC_*` in `.env.local` (empty ones are hidden).
 - Contact form: `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`. Until set, the form shows an honest error.
 - Content: `src/data/*.ts`. Review `projects.ts` (Odoo features are marked VERIFY).
+- Visit analytics: set `ANALYTICS_HASH_SECRET` to a random secret of at least 32 characters in Vercel and `.env.local` (generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Visitor IPs are never stored; daily salted hashes support approximate unique counts. Visit records expire after 90 days. The Studio Visits tab lets you exclude future visits from your current browser.
 
 ## Notes
 - Reduced motion: Lenis, cursor and all GSAP are off; the thread renders fully drawn.

@@ -12,6 +12,10 @@ const contactThread: ThreadPath[] = [
 
 export default function Contact() {
   const cta = contactEmail ? `mailto:${contactEmail}` : "#contact-form";
+  const getTrackingAttribute = (label: string) =>
+    label === "GitHub" || label === "LinkedIn" || label === "Resume"
+      ? { "data-track-click": label.toLowerCase() }
+      : {};
   return (
     <Reveal as="section" id="contact" className="theme-light relative overflow-hidden bg-bg text-fg">
       <Thread w={1440} h={490} paths={contactThread} start="top 85%" end="top 10%" className="absolute left-0 top-0 z-10 hidden w-full md:block" />
@@ -37,7 +41,7 @@ export default function Contact() {
               <ul className="border-t border-fg/15">
                 {socialLinks.map((l) => (
                   <li key={l.label} className="border-b border-fg/15">
-                    <a href={l.href} {...(l.external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="group flex items-center justify-between gap-4 py-5 transition-colors hover:text-accent">
+                    <a href={l.href} {...(l.external ? { target: "_blank", rel: "noopener noreferrer" } : {})} {...getTrackingAttribute(l.label)} className="group flex items-center justify-between gap-4 py-5 transition-colors hover:text-accent">
                       <span className="label text-fg2">{l.label}</span>
                       <span className="mono flex items-center gap-2 truncate text-[0.9rem]">{l.display}<ArrowUpRight aria-hidden size={16} className="shrink-0 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" /></span>
                     </a>

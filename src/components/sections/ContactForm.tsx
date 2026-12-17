@@ -75,7 +75,7 @@ export default function ContactForm() {
         <label>Leave empty<input name="website" tabIndex={-1} autoComplete="off" /></label>
       </div>
       <div className="flex flex-wrap items-center gap-4">
-        <button type="submit" disabled={status === "loading"}
+        <button type="submit" data-track-click="contact_submit" disabled={status === "loading"}
           className="inline-flex min-w-[10rem] items-center justify-center gap-2 rounded-full bg-ink px-7 py-3.5 text-sm font-semibold uppercase tracking-wide text-paper transition-all duration-300 hover:bg-accent active:scale-[0.97] disabled:opacity-60">
           {status === "loading" ? (<><Loader2 aria-hidden size={16} className="animate-spin" />Sending</>) : "Send message"}
         </button>

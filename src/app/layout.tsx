@@ -5,6 +5,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import SmoothScroll from "@/components/animations/SmoothScroll";
 import Cursor from "@/components/layout/Cursor";
+import VisitTracker from "@/components/analytics/VisitTracker";
 
 const title = "Muhammed Souban — Full Stack Developer & Product Engineer";
 const description =
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a href="#about" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded focus:bg-accent focus:px-4 focus:py-2 focus:text-paper">Skip to content</a>
         <SmoothScroll />
         <Cursor />
+        <VisitTracker />
         {children}
       </body>
     </html>

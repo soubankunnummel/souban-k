@@ -31,6 +31,7 @@ export default function Hero({ state }: { state: PortfolioStateData }) {
         {state.resumes.length > 0 && (
           <a
             href="/api/resume?download=1"
+            data-track-click="resume"
             className="label inline-flex !text-[0.64rem] text-fg transition-colors hover:text-accent"
           >
             Download resume
