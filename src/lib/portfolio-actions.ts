@@ -2,7 +2,7 @@
 
 import crypto from "crypto";
 import { cookies } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { connectMongo } from "./mongodb";
 import {
   PortfolioStateModel,
@@ -15,6 +15,12 @@ import { toolkit as defaultSkills } from "@/data/technologies";
 import { profile } from "@/data/profile";
 
 const COOKIE_NAME = "ms_studio_session";
+const PROJECT_CATALOG_VERSION = 1;
+const NEW_DEFAULT_PROJECT_IDS = new Set([
+  "space-sustainability",
+  "space-boq",
+  "space-specifications",
+]);
 
 function signToken(secret: string) {
   return crypto.createHmac("sha256", secret).update("souban-studio-admin").digest("hex");
@@ -91,6 +97,7 @@ function seedState(): PortfolioStateData {
       experienceSlug: p.id === "odoo-fmcg" ? "trust-holding" : "space-ai",
     })),
     resumes: [],
+    projectCatalogVersion: PROJECT_CATALOG_VERSION,
   };
 }
 
@@ -114,19 +121,95 @@ function mergePortfolioState(
     skills: Array.isArray(doc.skills) ? doc.skills : fallback.skills,
     projects: Array.isArray(doc.projects) ? doc.projects : fallback.projects,
     resumes: Array.isArray(doc.resumes) ? doc.resumes : [],
+    projectCatalogVersion: doc.projectCatalogVersion ?? fallback.projectCatalogVersion,
   };
 }
 
-export async function getPortfolioState(): Promise<PortfolioStateData> {
+function deferProjectMedia(state: PortfolioStateData): PortfolioStateData {
+  return {
+    ...state,
+    projects: state.projects.map((project) => {
+      const mediaPath = `/api/project-media/${encodeURIComponent(project.id)}`;
+      return {
+        ...project,
+        imageUrl: project.imageUrl?.startsWith("data:image/")
+          ? `${mediaPath}/legacy`
+          : project.imageUrl,
+        screenshots: project.screenshots?.map((screenshot) => ({
+          ...screenshot,
+          dataUrl: `${mediaPath}/${encodeURIComponent(screenshot.id)}`,
+        })),
+      };
+    }),
+  };
+}
+
+async function loadPortfolioState(includeProjectMedia: boolean): Promise<PortfolioStateData> {
   const fallback = seedState();
   if (!process.env.MONGODB_URI) return fallback;
 
   await connectMongo();
+  if (!includeProjectMedia) {
+    const version = await PortfolioStateModel.findOne()
+      .select({ projectCatalogVersion: 1 })
+      .lean<Pick<PortfolioStateData, "projectCatalogVersion">>();
+
+    if (version && (version.projectCatalogVersion ?? 0) >= PROJECT_CATALOG_VERSION) {
+      const publicDoc = await PortfolioStateModel.findOne()
+        .select("-projects.screenshots.dataUrl")
+        .lean<Partial<PortfolioStateData>>();
+      return deferProjectMedia(
+        mergePortfolioState(publicDoc ?? {}, fallback)
+      );
+    }
+  }
+
   const doc = await PortfolioStateModel.findOne().lean<Partial<PortfolioStateData>>();
-  if (doc) return mergePortfolioState(doc, fallback);
+  if (doc) {
+    const storedProjects = Array.isArray(doc.projects) ? doc.projects : fallback.projects;
+    if ((doc.projectCatalogVersion ?? 0) < PROJECT_CATALOG_VERSION) {
+      const storedProjectIds = new Set(storedProjects.map((project) => project.id));
+      const newProjects = fallback.projects.filter(
+        (project) =>
+          NEW_DEFAULT_PROJECT_IDS.has(project.id) && !storedProjectIds.has(project.id)
+      );
+      const projects = [...storedProjects, ...newProjects];
+      await PortfolioStateModel.updateOne(
+        {},
+        {
+          $set: {
+            projects,
+            projectCatalogVersion: PROJECT_CATALOG_VERSION,
+          },
+        }
+      );
+      const migrated = mergePortfolioState(
+        { ...doc, projects, projectCatalogVersion: PROJECT_CATALOG_VERSION },
+        fallback
+      );
+      return includeProjectMedia ? migrated : deferProjectMedia(migrated);
+    }
+    const state = mergePortfolioState(doc, fallback);
+    return includeProjectMedia ? state : deferProjectMedia(state);
+  }
 
   const created = await PortfolioStateModel.create(fallback);
   return mergePortfolioState(created.toObject(), fallback);
+}
+
+const getCachedPublicPortfolioState = unstable_cache(
+  () => loadPortfolioState(false),
+  ["public-portfolio-state"],
+  { revalidate: 60, tags: ["portfolio-state"] }
+);
+
+export async function getPortfolioState(
+  options: { includeProjectMedia?: boolean } = {}
+): Promise<PortfolioStateData> {
+  if (options.includeProjectMedia === false) {
+    return getCachedPublicPortfolioState();
+  }
+  return loadPortfolioState(true);
 }
 
 export async function savePortfolioState(
@@ -163,6 +246,7 @@ export async function savePortfolioState(
       { upsert: true, new: true }
     );
 
+    revalidateTag("portfolio-state");
     revalidatePath("/");
     revalidatePath("/studio");
     return { ok: true };

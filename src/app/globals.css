@@ -66,6 +66,9 @@ body {
 @keyframes nudge { 0%,100% { transform: translate(0,0); } 50% { transform: translate(5px,-5px); } }
 .pulse-dot { animation: pulse-dot 2s ease-in-out infinite; }
 .nudge { animation: nudge 2.4s ease-in-out infinite; }
+.signature-intro { transition: opacity 280ms ease-out; }
+.signature-intro[data-leaving="true"] { opacity: 0; pointer-events: none; }
+.signature-intro__underline { transform-origin: left center; transition: transform 420ms ease-out; }
 
 .hide-cursor-ring { cursor: none; }
 @media (hover: none), (pointer: coarse) { .cursor-ring { display: none !important; } }

@@ -31,6 +31,8 @@ export default function ProjectMedia({ name, preview, imageUrl }: Props) {
         <img
           src={imageUrl}
           alt={`${name} screenshot`}
+          loading="lazy"
+          decoding="async"
           className="max-h-[460px] w-full object-cover grayscale contrast-105 transition-all duration-500 ease-out group-hover:scale-[1.01] group-hover:grayscale-0"
         />
       </div>

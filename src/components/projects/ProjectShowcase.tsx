@@ -21,6 +21,7 @@ export default function ProjectShowcase({ project: p, index, prevId, nextId }: P
   const flip = index % 2 === 1;
   const nav = "grid h-9 w-9 place-items-center rounded-full border border-fg/30 transition-colors hover:border-accent hover:text-accent";
   const coverImage = p.screenshots?.[0]?.dataUrl ?? p.imageUrl;
+  const containCover = p.imageUrl?.startsWith("/projects/") ?? false;
   const projectPath = `/projects/${encodeURIComponent(p.id)}`;
   return (
     <Reveal as="section" id={p.id} className="theme-light relative overflow-hidden bg-bg py-16 text-fg md:py-[6vw]">
@@ -47,7 +48,7 @@ export default function ProjectShowcase({ project: p, index, prevId, nextId }: P
             <Link href={projectPath} data-cursor="view" aria-label={`View ${p.name} case study`} className="block transition-transform duration-500 hover:-translate-y-1">
               {coverImage ? (
                 <div className="overflow-hidden rounded-[3px] border border-fg/70 bg-bg2">
-                  <img src={coverImage} alt={`${p.name} screenshot`} className="max-h-[460px] w-full object-cover grayscale contrast-105 transition-all duration-500 ease-out hover:scale-[1.01] hover:grayscale-0" />
+                  <img src={coverImage} alt={`${p.name} project visual`} loading="lazy" decoding="async" className={`max-h-[460px] w-full ${containCover ? "object-contain" : "object-cover"} grayscale contrast-105 transition-all duration-500 ease-out hover:scale-[1.01] hover:grayscale-0`} />
                 </div>
               ) : (
                 <Preview />

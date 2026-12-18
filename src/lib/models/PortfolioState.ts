@@ -70,6 +70,7 @@ export interface PortfolioStateData {
   skills: SkillGroupRecord[];
   projects: ProjectRecord[];
   resumes: ResumeRecord[];
+  projectCatalogVersion?: number;
 }
 
 const PortfolioStateSchema = new Schema<PortfolioStateData>(
@@ -85,6 +86,7 @@ const PortfolioStateSchema = new Schema<PortfolioStateData>(
     skills: { type: Schema.Types.Mixed, default: [] },
     projects: { type: Schema.Types.Mixed, default: [] },
     resumes: { type: Schema.Types.Mixed, default: [] },
+    projectCatalogVersion: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

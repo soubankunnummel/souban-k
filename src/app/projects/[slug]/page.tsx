@@ -12,7 +12,7 @@ export default async function ProjectDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const state = await getPortfolioState();
+  const state = await getPortfolioState({ includeProjectMedia: false });
   const project = state.projects.find((item) => item.id === slug);
 
   if (!project) notFound();
@@ -20,7 +20,7 @@ export default async function ProjectDetailPage({
   const screenshots = project.screenshots?.length
     ? project.screenshots
     : project.imageUrl
-      ? [{ id: `legacy-${project.id}`, fileName: `${project.name} screenshot`, dataUrl: project.imageUrl }]
+      ? [{ id: `legacy-${project.id}`, fileName: `${project.name} project visual`, dataUrl: project.imageUrl }]
       : [];
 
   return (
@@ -70,7 +70,9 @@ export default async function ProjectDetailPage({
                   <img
                     src={screenshot.dataUrl}
                     alt={`${project.name} — ${screenshot.fileName}`}
-                    className="max-h-[560px] w-full object-cover"
+                    loading="lazy"
+                    decoding="async"
+                    className={`max-h-[560px] w-full ${screenshot.dataUrl.startsWith("/projects/") ? "object-contain" : "object-cover"}`}
                   />
                 </figure>
               ))}

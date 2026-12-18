@@ -12,7 +12,7 @@ export default async function ExperienceDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const state = await getPortfolioState();
+  const state = await getPortfolioState({ includeProjectMedia: false });
   const item = state.experience.find((e) => e.slug === slug);
 
   if (!item) {

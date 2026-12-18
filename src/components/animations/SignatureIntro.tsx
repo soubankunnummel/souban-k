@@ -1,30 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { gsap } from "gsap";
+import { useEffect, useState, type TransitionEvent } from "react";
+
+const name = "MUHAMMED SOUBAN";
 
 export default function SignatureIntro() {
   const [visible, setVisible] = useState(true);
-  const [ready, setReady] = useState(false);
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const revealRef = useRef<SVGRectElement>(null);
-  const flourishRef = useRef<SVGPathElement>(null);
-  const skipButtonRef = useRef<HTMLButtonElement>(null);
-  const timelineRef = useRef<gsap.core.Timeline | null>(null);
-  const previousOverflowRef = useRef<string | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-
-  const finishIntro = () => {
-    if (previousOverflowRef.current !== null) {
-      document.body.style.overflow = previousOverflowRef.current;
-      previousOverflowRef.current = null;
-    }
-    setVisible(false);
-    const previousFocus = previousFocusRef.current;
-    if (previousFocus && previousFocus !== document.body && previousFocus.isConnected) {
-      previousFocus.focus();
-    }
-  };
+  const [progress, setProgress] = useState(0);
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -32,61 +15,56 @@ export default function SignatureIntro() {
       return;
     }
 
-    const overlay = overlayRef.current;
-    const reveal = revealRef.current;
-    const flourish = flourishRef.current;
-    if (!overlay || !reveal || !flourish) return;
+    let domReady = document.readyState !== "loading";
+    let fontsReady = false;
+    let pageLoaded = document.readyState === "complete";
+    let mounted = true;
 
-    previousOverflowRef.current = document.body.style.overflow;
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    document.body.style.overflow = "hidden";
-    setReady(true);
+    const updateProgress = () => {
+      if (!mounted) return;
+      const completedResources =
+        Number(domReady) + 1 + Number(fontsReady) + Number(pageLoaded);
+      setProgress(Math.round((completedResources / 4) * 100));
+    };
 
-    const flourishLength = flourish.getTotalLength();
-    gsap.set(reveal, { attr: { width: 0 } });
-    gsap.set(flourish, {
-      strokeDasharray: flourishLength,
-      strokeDashoffset: flourishLength,
+    const onDomReady = () => {
+      domReady = true;
+      updateProgress();
+    };
+    const onPageLoad = () => {
+      pageLoaded = true;
+      updateProgress();
+    };
+
+    document.addEventListener("DOMContentLoaded", onDomReady, { once: true });
+    window.addEventListener("load", onPageLoad, { once: true });
+    document.fonts.ready.then(() => {
+      fontsReady = true;
+      updateProgress();
     });
 
-    const timeline = gsap.timeline({
-      delay: 0.2,
-      onComplete: finishIntro,
-    });
-    timelineRef.current = timeline;
-    timeline
-      .to(reveal, { attr: { width: 1400 }, duration: 2.7, ease: "power1.inOut" })
-      .to(flourish, { strokeDashoffset: 0, duration: 0.9, ease: "power2.out" }, "-=0.15")
-      .to({}, { duration: 0.35 })
-      .to(overlay, { yPercent: -100, duration: 0.9, ease: "power3.inOut" });
+    updateProgress();
 
     return () => {
-      timeline.kill();
-      if (previousOverflowRef.current !== null) {
-        document.body.style.overflow = previousOverflowRef.current;
-        previousOverflowRef.current = null;
-      }
+      mounted = false;
+      document.removeEventListener("DOMContentLoaded", onDomReady);
+      window.removeEventListener("load", onPageLoad);
     };
   }, []);
 
-  useEffect(() => {
-    if (ready) skipButtonRef.current?.focus();
-  }, [ready]);
-
-  const skipIntro = () => {
-    timelineRef.current?.kill();
-    timelineRef.current = null;
-    finishIntro();
+  const handleUnderlineTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
+    if (event.propertyName === "transform" && progress === 100) {
+      setLeaving(true);
+    }
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      skipIntro();
-    } else if (event.key === "Tab") {
-      event.preventDefault();
-      skipButtonRef.current?.focus();
+  const handleOverlayTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
+    if (
+      event.target === event.currentTarget &&
+      event.propertyName === "opacity" &&
+      leaving
+    ) {
+      setVisible(false);
     }
   };
 
@@ -94,63 +72,59 @@ export default function SignatureIntro() {
 
   return (
     <div
-      ref={overlayRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="signature-intro-title"
-      onKeyDown={handleKeyDown}
-      className="signature-intro fixed inset-0 z-[100] flex items-center justify-center bg-[#050505] text-[#ff452e]"
+      role="status"
+      aria-label="Loading portfolio"
+      onTransitionEnd={handleOverlayTransitionEnd}
+      data-leaving={leaving}
+      className="signature-intro fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#050505] px-6 text-[#F2F0E9]"
     >
-      <h1 id="signature-intro-title" className="sr-only">
-        Welcome to the portfolio of Muhammed Souban
-      </h1>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1400 300"
-        className="w-[92vw] max-w-[1400px] overflow-visible"
-      >
-        <defs>
-          <clipPath id="signature-intro-reveal" clipPathUnits="userSpaceOnUse">
-            <rect ref={revealRef} x="0" y="0" width="0" height="300" />
-          </clipPath>
-        </defs>
-        <g clipPath="url(#signature-intro-reveal)">
-          <text
-            x="700"
-            y="190"
-            textAnchor="middle"
-            textLength="1260"
-            lengthAdjust="spacingAndGlyphs"
-            fontFamily="Caveat Variable, cursive"
-            fontSize="184"
-            fontWeight="500"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+      <div className="w-full max-w-[42rem]">
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <span className="label text-white/55">MUHAMMED SOUBAN</span>
+          <span
+            className="mono min-w-[4ch] text-right text-sm tabular-nums text-[#FF452E]"
+            aria-live="polite"
           >
-            Muhammed Souban
-          </text>
-          <path
-            ref={flourishRef}
-            d="M 40 205 C 205 201, 328 210, 472 199 S 700 204, 842 196 S 1080 205, 1360 191"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
+            {progress}%
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="Essential page resources"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          className="h-px w-full overflow-hidden bg-white/15"
+        >
+          <div
+            className="h-full bg-[#FF452E] transition-[width] duration-300 ease-out"
+            style={{ width: `${progress}%` }}
           />
-        </g>
-      </svg>
-      <button
-        ref={skipButtonRef}
-        type="button"
-        disabled={!ready}
-        onClick={skipIntro}
-        className="label absolute bottom-8 rounded-full border border-white/20 px-5 py-3 text-[0.65rem] text-white/75 transition-colors hover:border-[#ff452e] hover:text-[#ff452e]"
-      >
-        Skip intro
-      </button>
+        </div>
+
+        <div className="mt-10 overflow-hidden pb-3">
+          <h1 className="sr-only">{name}</h1>
+          <p
+            aria-hidden="true"
+            className="signature-intro__name whitespace-nowrap text-center text-[clamp(2.4rem,10vw,6rem)] leading-none text-[#F2F0E9]"
+            style={{
+              clipPath: `inset(0 ${100 - progress}% 0 0)`,
+              fontFamily: '"Caveat Variable", cursive',
+            }}
+          >
+            {name}
+          </p>
+        </div>
+
+        <div className="mt-2 flex justify-center">
+          <div
+            aria-hidden="true"
+            className="signature-intro__underline h-px w-[min(72vw,28rem)] bg-[#FF452E]"
+            style={{ transform: `scaleX(${progress === 100 ? 1 : 0})` }}
+            onTransitionEnd={handleUnderlineTransitionEnd}
+          />
+        </div>
+      </div>
     </div>
   );
 }
