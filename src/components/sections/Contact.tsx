@@ -1,9 +1,9 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Mail, Phone } from "lucide-react";
 import Reveal from "@/components/animations/Reveal";
 import Thread from "@/components/animations/Thread";
 import Lines from "@/components/ui/Lines";
 import ContactForm from "./ContactForm";
-import { contactEmail, socialLinks } from "@/data/social-links";
+import { contactEmail, contactPhone, socialLinks } from "@/data/social-links";
 import type { ThreadPath } from "@/components/animations/Thread";
 
 const contactThread: ThreadPath[] = [
@@ -11,7 +11,8 @@ const contactThread: ThreadPath[] = [
 ];
 
 export default function Contact() {
-  const cta = contactEmail ? `mailto:${contactEmail}` : "#contact-form";
+  const cta = `mailto:${contactEmail}`;
+  const secondaryLinks = socialLinks.filter((link) => link.label !== "Email" && link.label !== "Phone");
   const getTrackingAttribute = (label: string) =>
     label === "GitHub" || label === "LinkedIn" || label === "Resume"
       ? { "data-track-click": label.toLowerCase() }
@@ -36,10 +37,44 @@ export default function Contact() {
         </div>
 
         <div className="mt-20 grid gap-16 lg:grid-cols-[1fr_1.2fr] lg:gap-24">
-          <div data-reveal>
-            {socialLinks.length > 0 ? (
+          <div data-reveal className="space-y-7">
+            <div className="space-y-3">
+              <p className="label text-fg2">Contact me directly</p>
+              <a
+                href={`tel:${contactPhone}`}
+                className="group flex items-center justify-between gap-4 rounded-xl border border-fg/15 bg-paper p-5 transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="flex items-center gap-3">
+                  <span className="grid h-10 w-10 place-items-center rounded-full bg-accent/10 text-accent">
+                    <Phone aria-hidden size={18} />
+                  </span>
+                  <span>
+                    <span className="block text-xs text-fg2">Call me</span>
+                    <span className="mono mt-1 block text-base font-semibold text-fg">{contactPhone}</span>
+                  </span>
+                </span>
+                <ArrowUpRight aria-hidden size={18} className="shrink-0 text-fg2 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+              </a>
+              <a
+                href={`mailto:${contactEmail}`}
+                className="group flex items-center justify-between gap-4 rounded-xl border border-fg/15 bg-paper p-5 transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+                    <Mail aria-hidden size={18} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-xs text-fg2">Email me</span>
+                    <span className="mono mt-1 block break-all text-sm font-semibold text-fg sm:text-base">{contactEmail}</span>
+                  </span>
+                </span>
+                <ArrowUpRight aria-hidden size={18} className="shrink-0 text-fg2 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+              </a>
+            </div>
+
+            {secondaryLinks.length > 0 ? (
               <ul className="border-t border-fg/15">
-                {socialLinks.map((l) => (
+                {secondaryLinks.map((l) => (
                   <li key={l.label} className="border-b border-fg/15">
                     <a href={l.href} {...(l.external ? { target: "_blank", rel: "noopener noreferrer" } : {})} {...getTrackingAttribute(l.label)} className="group flex items-center justify-between gap-4 py-5 transition-colors hover:text-accent">
                       <span className="label text-fg2">{l.label}</span>
@@ -48,9 +83,7 @@ export default function Contact() {
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="text-fg2">Use the form to get in touch.</p>
-            )}
+            ) : null}
           </div>
           <div id="contact-form" data-reveal className="scroll-mt-24"><ContactForm /></div>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
 import {
@@ -7,7 +8,6 @@ import {
   logoutFromStudio,
   savePortfolioState,
 } from "@/lib/portfolio-actions";
-import VisitsManager from "@/components/studio/VisitsManager";
 import type {
   PortfolioStateData,
   ProjectRecord,
@@ -33,11 +33,30 @@ const tabs = [
 
 type StudioTab = (typeof tabs)[number]["id"];
 
-const fileToDataUrl = (file: File): Promise<string> =>
+const VisitsManager = dynamic(() => import("@/components/studio/VisitsManager"), {
+  ssr: false,
+  loading: () => (
+    <section aria-label="Loading visits" className="animate-pulse space-y-5">
+      <div className="h-36 rounded-xl border border-line bg-bg2" />
+      <div className="h-72 rounded-xl border border-line bg-bg2" />
+      <div className="h-56 rounded-xl border border-line bg-bg2" />
+    </section>
+  ),
+});
+
+const fileToDataUrl = (file: File, onProgress?: (progress: number) => void): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
+    reader.onload = () => {
+      onProgress?.(100);
+      resolve(String(reader.result));
+    };
     reader.onerror = () => reject(new Error("Could not read file."));
+    reader.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress?.(Math.round((event.loaded / event.total) * 100));
+      }
+    };
     reader.readAsDataURL(file);
   });
 
@@ -120,10 +139,17 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
   const [authed, setAuthed] = useState(initiallyAuthenticated);
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [state, setState] = useState<PortfolioStateData | null>(initialState);
   const [statusMsg, setStatusMsg] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<StudioTab>("overview");
+  const [visitedTabs, setVisitedTabs] = useState<Set<StudioTab>>(
+    () => new Set(["overview"])
+  );
   const [draggedExperienceId, setDraggedExperienceId] = useState<string | null>(null);
   const [dropTargetExperienceId, setDropTargetExperienceId] = useState<string | null>(null);
   const experiencePointerDragRef = useRef<{ id: string; pointerId: number } | null>(null);
@@ -131,21 +157,53 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
+    if (loggingIn) return;
+    setLoggingIn(true);
     setAuthError("");
-    const res = await loginToStudio(password);
-    if (!res.ok) {
-      setAuthError(res.error ?? "Access denied.");
-      return;
+    try {
+      const res = await loginToStudio(password);
+      if (!res || typeof res.ok !== "boolean") {
+        throw new Error("Sign-in request failed. Please try again.");
+      }
+      if (!res.ok) {
+        setAuthError(res.error ?? "Access denied.");
+        return;
+      }
+      if (!state) {
+        const response = await fetch("/api/studio-state");
+        if (!response.ok) {
+          throw new Error(`Could not load Studio data (${response.status}).`);
+        }
+        const fresh = (await response.json()) as PortfolioStateData;
+        setState(fresh);
+      }
+      setAuthed(true);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Sign-in failed. Please try again.");
+    } finally {
+      setLoggingIn(false);
     }
-    setAuthed(true);
-    if (!state) {
-      const fresh = await fetch("/api/studio-state").then((r) => r.json());
-      setState(fresh);
+  }
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setStatusMsg("");
+    try {
+      await logoutFromStudio();
+      setAuthed(false);
+      setState(null);
+      setActiveTab("overview");
+      setVisitedTabs(new Set(["overview"]));
+    } catch (error) {
+      setStatusMsg(error instanceof Error ? error.message : "Sign out failed. Please try again.");
+    } finally {
+      setLoggingOut(false);
     }
   }
 
   async function handleSave() {
-    if (!state) return;
+    if (!state || saving) return;
     setSaving(true);
     setStatusMsg("");
     try {
@@ -180,9 +238,11 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
           {authError && <p className="text-sm text-accent">{authError}</p>}
           <button
             type="submit"
-            className="w-full rounded-full bg-accent py-3 text-xs font-semibold uppercase tracking-widest text-ink"
+            disabled={loggingIn}
+            aria-busy={loggingIn}
+            className="w-full rounded-full bg-accent py-3 text-xs font-semibold uppercase tracking-widest text-ink disabled:cursor-wait disabled:opacity-60"
           >
-            Enter Studio
+            {loggingIn ? "Signing in..." : "Enter Studio"}
           </button>
         </form>
       </main>
@@ -334,8 +394,26 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
     else return;
     event.preventDefault();
     const nextTab = tabs[nextIndex].id;
-    setActiveTab(nextTab);
+    activateTab(nextTab);
     document.getElementById(`studio-tab-${nextTab}`)?.focus();
+  };
+
+  const activateTab = (tab: StudioTab) => {
+    setActiveTab(tab);
+    setVisitedTabs((visited) => {
+      if (visited.has(tab)) return visited;
+      const next = new Set(visited);
+      next.add(tab);
+      return next;
+    });
+  };
+
+  const prefetchVisits = () => {
+    void import("@/components/studio/VisitsManager")
+      .then((module) => module.prefetchVisitsDashboard())
+      .catch((error: unknown) => {
+        setStatusMsg(error instanceof Error ? error.message : "Could not prefetch visit statistics.");
+      });
   };
 
   const addProject = () => {
@@ -390,12 +468,23 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
     e.currentTarget.value = "";
     if (!files.length) return;
 
+    setUploading(true);
+    setUploadProgress(0);
     try {
+      const fileProgress = files.map(() => 0);
+      const totalBytes = files.reduce((total, file) => total + file.size, 0);
       const addedScreenshots = await Promise.all(
-        files.map(async (file) => ({
+        files.map(async (file, index) => ({
           id: crypto.randomUUID(),
           fileName: file.name,
-          dataUrl: await fileToDataUrl(file),
+          dataUrl: await fileToDataUrl(file, (progress) => {
+            fileProgress[index] = (file.size * progress) / 100;
+            setUploadProgress(
+              totalBytes === 0
+                ? 100
+                : Math.round((fileProgress.reduce((total, loaded) => total + loaded, 0) / totalBytes) * 100)
+            );
+          }),
         }))
       );
       updateProject(projId, (project) => ({
@@ -406,6 +495,9 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
       setStatusMsg(`${addedScreenshots.length} screenshot${addedScreenshots.length === 1 ? "" : "s"} added. Save to publish.`);
     } catch (error) {
       setStatusMsg(error instanceof Error ? error.message : "Could not read uploaded screenshots.");
+    } finally {
+      setUploading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -444,19 +536,39 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
 
   const handleResumeUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.currentTarget.value = "";
     if (!file) return;
-    const dataUrl = await fileToDataUrl(file);
-    const shouldActivate = state.resumes.length === 0;
-    const newResume: ResumeRecord = {
-      id: `res-${Date.now()}`,
-      label: file.name.replace(/\.[^.]+$/, ""),
-      fileName: file.name,
-      mimeType: file.type || "application/pdf",
-      dataUrl,
-      active: shouldActivate,
-      uploadedAt: new Date().toISOString(),
-    };
-    setState({ ...state, resumes: [...state.resumes, newResume] });
+    setUploading(true);
+    setUploadProgress(0);
+    try {
+      const dataUrl = await fileToDataUrl(file, setUploadProgress);
+      const newResume: ResumeRecord = {
+        id: `res-${Date.now()}`,
+        label: file.name.replace(/\.[^.]+$/, ""),
+        fileName: file.name,
+        mimeType: file.type || "application/pdf",
+        dataUrl,
+        active: false,
+        uploadedAt: new Date().toISOString(),
+      };
+      setState((current) =>
+        current
+          ? {
+              ...current,
+              resumes: [
+                ...current.resumes,
+                { ...newResume, active: current.resumes.length === 0 },
+              ],
+            }
+          : current
+      );
+      setStatusMsg(`${file.name} added. Save to publish.`);
+    } catch (error) {
+      setStatusMsg(error instanceof Error ? error.message : "Could not read uploaded resume.");
+    } finally {
+      setUploading(false);
+      setUploadProgress(null);
+    }
   };
 
   const setActiveResume = (resumeId: string) => {
@@ -497,10 +609,13 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
                 </button>
               )}
               <button
-                onClick={() => logoutFromStudio().then(() => setAuthed(false))}
-                className="rounded-full border border-line px-4 py-2.5 text-xs uppercase tracking-widest text-fg2"
+                type="button"
+                onClick={() => void handleLogout()}
+                disabled={loggingOut}
+                aria-busy={loggingOut}
+                className="rounded-full border border-line px-4 py-2.5 text-xs uppercase tracking-widest text-fg2 disabled:opacity-50"
               >
-                Sign Out
+                {loggingOut ? "Signing out..." : "Sign Out"}
               </button>
             </div>
           </div>
@@ -509,33 +624,49 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
               {statusMsg}
             </p>
           )}
+          {uploadProgress !== null && (
+            <div className="mx-auto mt-3 max-w-5xl space-y-1">
+              <div className="flex justify-between text-xs text-fg2">
+                <span>Reading selected file{activeTab === "projects" ? "s" : ""}…</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <progress
+                aria-label="File reading progress"
+                value={uploadProgress}
+                max={100}
+                className="h-1 w-full accent-accent"
+              />
+            </div>
+          )}
+          <div
+            role="tablist"
+            aria-label="Studio sections"
+            onKeyDown={handleTabKeyDown}
+            className="-mb-4 mt-4 flex gap-2 overflow-x-auto border-b border-line"
+          >
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                id={`studio-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                aria-controls={visitedTabs.has(tab.id) ? `studio-panel-${tab.id}` : undefined}
+                tabIndex={activeTab === tab.id ? 0 : -1}
+                onClick={() => activateTab(tab.id)}
+                onMouseEnter={tab.id === "visits" ? prefetchVisits : undefined}
+                onFocus={tab.id === "visits" ? prefetchVisits : undefined}
+                className={`shrink-0 border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+                  activeTab === tab.id ? "border-accent text-fg" : "border-transparent text-fg2 hover:text-fg"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Studio sections"
-          onKeyDown={handleTabKeyDown}
-          className="flex gap-2 overflow-x-auto border-b border-line"
-        >
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              id={`studio-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              aria-controls={`studio-panel-${tab.id}`}
-              tabIndex={activeTab === tab.id ? 0 : -1}
-              onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
-                activeTab === tab.id ? "border-accent text-fg" : "border-transparent text-fg2 hover:text-fg"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
+        {visitedTabs.has("overview") && (
         <div
           role="tabpanel"
           id="studio-panel-overview"
@@ -583,7 +714,9 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
           </div>
         </section>
         </div>
+        )}
 
+        {visitedTabs.has("resumes") && (
         <div
           role="tabpanel"
           id="studio-panel-resumes"
@@ -600,6 +733,7 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
                 type="file"
                 accept=".pdf,.doc,.docx"
                 onChange={handleResumeUpload}
+                disabled={uploading}
                 className="hidden"
               />
             </label>
@@ -636,7 +770,9 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
           )}
         </section>
         </div>
+        )}
 
+        {visitedTabs.has("experience") && (
         <div
           role="tabpanel"
           id="studio-panel-experience"
@@ -839,7 +975,9 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
           </div>
         </section>
         </div>
+        )}
 
+        {visitedTabs.has("projects") && (
         <div
           role="tabpanel"
           id="studio-panel-projects"
@@ -866,6 +1004,7 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
                         accept="image/*"
                         multiple
                         onChange={(e) => handleProjectImageUpload(proj.id, e)}
+                        disabled={uploading}
                         className="hidden"
                       />
                     </label>
@@ -996,7 +1135,9 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
           </div>
         </section>
         </div>
+        )}
 
+        {visitedTabs.has("skills") && (
         <div
           role="tabpanel"
           id="studio-panel-skills"
@@ -1054,6 +1195,7 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
             </div>
           </section>
         </div>
+        )}
 
         <div
           role="tabpanel"
@@ -1062,7 +1204,7 @@ export default function StudioWorkbench({ initiallyAuthenticated, initialState }
           tabIndex={0}
           hidden={activeTab !== "visits"}
         >
-          <VisitsManager />
+          {visitedTabs.has("visits") && <VisitsManager />}
         </div>
       </div>
     </main>

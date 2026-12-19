@@ -1,4 +1,4 @@
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, Download } from "lucide-react";
 import HeroMotion from "@/components/animations/HeroMotion";
 import Thread from "@/components/animations/Thread";
 import Lines from "@/components/ui/Lines";
@@ -32,8 +32,10 @@ export default function Hero({ state }: { state: PortfolioStateData }) {
           <a
             href="/api/resume?download=1"
             data-track-click="resume"
-            className="label inline-flex !text-[0.64rem] text-fg transition-colors hover:text-accent"
+            aria-label="Download my resume"
+            className="group mt-2 inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-ink shadow-lg shadow-black/20 transition-all duration-300 hover:-translate-y-0.5 hover:bg-paper hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
           >
+            <Download aria-hidden size={15} className="transition-transform group-hover:translate-y-0.5" />
             Download resume
           </a>
         )}
